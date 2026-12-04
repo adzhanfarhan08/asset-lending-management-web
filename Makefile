@@ -10,6 +10,7 @@ DEPLOY_USER ?= overflowxyz
 DEPLOY_PORT ?= 58287
 DEPLOY_DIR ?= /opt/production/asset-lending-management-web
 DEPLOY_BRANCH ?= main
+DEPLOY_IMAGE ?= asset-lending-management-web:latest
 DEPLOY_REPO ?= $(shell git remote get-url origin 2>/dev/null)
 
 .PHONY: help setup install dev serve vite build migrate seed fresh test lint lint-check clear deploy server-deploy docker-down docker-logs
@@ -61,8 +62,13 @@ lint-check: ## Cek formatting kode PHP tanpa mengubah file
 clear: ## Bersihkan seluruh cache aplikasi Laravel
 	php artisan optimize:clear
 
-deploy: ## Deploy one-command dari branch main ke VPS (idempotent)
-	ssh -o BatchMode=yes -o ConnectTimeout=10 -p $(DEPLOY_PORT) $(DEPLOY_USER)@$(DEPLOY_HOST) 'if [ ! -d "$(DEPLOY_DIR)/.git" ]; then git clone -b $(DEPLOY_BRANCH) "$(DEPLOY_REPO)" "$(DEPLOY_DIR)"; else cd "$(DEPLOY_DIR)" && git fetch origin && git checkout $(DEPLOY_BRANCH) && git pull --ff-only origin $(DEPLOY_BRANCH); fi && cd "$(DEPLOY_DIR)" && bash scripts/server-deploy.sh'
+deploy: ## Deploy image-based (Opsi A, zero source code di VPS) dari branch main
+	@[ "$$(git rev-parse --abbrev-ref HEAD)" = "$(DEPLOY_BRANCH)" ] || { echo "Error: current branch is $$(git rev-parse --abbrev-ref HEAD), expected $(DEPLOY_BRANCH)" >&2; exit 1; }
+	docker compose build
+	docker save $(DEPLOY_IMAGE) | gzip | ssh -o BatchMode=yes -o ConnectTimeout=10 -p $(DEPLOY_PORT) $(DEPLOY_USER)@$(DEPLOY_HOST) 'gunzip | docker load'
+	ssh -o BatchMode=yes -o ConnectTimeout=10 -p $(DEPLOY_PORT) $(DEPLOY_USER)@$(DEPLOY_HOST) 'mkdir -p "$(DEPLOY_DIR)" && find "$(DEPLOY_DIR)" -mindepth 1 -maxdepth 1 ! -name ".env" -exec rm -rf {} +'
+	scp -o BatchMode=yes -o ConnectTimeout=10 -P $(DEPLOY_PORT) docker-compose.prod.yml .env.example docker/nginx/gateway-assetlending.conf scripts/server-deploy.sh $(DEPLOY_USER)@$(DEPLOY_HOST):$(DEPLOY_DIR)/
+	ssh -o BatchMode=yes -o ConnectTimeout=10 -p $(DEPLOY_PORT) $(DEPLOY_USER)@$(DEPLOY_HOST) 'cd "$(DEPLOY_DIR)" && bash server-deploy.sh'
 
 server-deploy: ## Eksekusi build, env, migrasi, seed awal, dan reload Nginx di VPS
 	bash scripts/server-deploy.sh

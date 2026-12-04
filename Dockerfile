@@ -11,12 +11,13 @@ COPY public/ ./public/
 COPY vite.config.js ./
 RUN npm run build
 
-# Stage 2: PHP-FPM application
-FROM php:8.4-fpm-alpine AS app
+# Stage 2: Single-Container PHP-FPM + Nginx application
+FROM php:8.4-fpm-alpine
 
 RUN apk add --no-cache \
     git \
     curl \
+    nginx \
     libpng-dev \
     libzip-dev \
     oniguruma-dev \
@@ -44,16 +45,12 @@ RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoload
 
 COPY . .
 COPY --from=frontend /app/public/build ./public/build
+COPY docker/nginx/default.conf /etc/nginx/http.d/default.conf
 
-RUN composer dump-autoload --optimize --no-dev \
+RUN mkdir -p /run/nginx \
+    && composer dump-autoload --optimize --no-dev \
     && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
-EXPOSE 9000
-CMD ["php-fpm"]
-
-# Stage 3: Nginx web server
-FROM nginx:1.27-alpine AS web
-
-COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
-COPY public/ /var/www/html/public/
-COPY --from=frontend /app/public/build /var/www/html/public/build/
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 CMD curl -fsS http://127.0.0.1:8080/up || exit 1
+CMD ["sh", "-c", "php-fpm -D && exec nginx -g 'daemon off;'"]
