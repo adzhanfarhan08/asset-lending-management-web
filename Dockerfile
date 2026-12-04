@@ -48,6 +48,7 @@ COPY --from=frontend /app/public/build ./public/build
 COPY docker/nginx/default.conf /etc/nginx/http.d/default.conf
 
 RUN mkdir -p /run/nginx \
+    && rm -f /var/www/html/public/hot \
     && composer dump-autoload --optimize --no-dev \
     && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
