@@ -22,11 +22,11 @@ class LoginTest extends TestCase
     {
         $this->seed(RolePermissionSeeder::class);
 
-        $user = User::where('email', 'admin@example.com')->firstOrFail();
+        $user = User::where('email', 'admin@assetlending.demo')->firstOrFail();
 
         $response = $this->post('/login', [
             'email' => $user->email,
-            'password' => 'password',
+            'password' => (string) env('DEMO_USER_PASSWORD', '8%#9*&1g@#KmI^8!3%y4'),
         ]);
 
         $this->assertAuthenticatedAs($user);
@@ -38,7 +38,7 @@ class LoginTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
 
         $this->post('/login', [
-            'email' => 'admin@example.com',
+            'email' => 'admin@assetlending.demo',
             'password' => 'wrong-password',
         ]);
 
@@ -49,7 +49,7 @@ class LoginTest extends TestCase
     {
         $this->seed(RolePermissionSeeder::class);
 
-        $user = User::where('email', 'staff@example.com')->firstOrFail();
+        $user = User::where('email', 'staff@assetlending.demo')->firstOrFail();
 
         $response = $this->actingAs($user)->post('/logout');
 
@@ -61,9 +61,9 @@ class LoginTest extends TestCase
     {
         $this->seed(RolePermissionSeeder::class);
 
-        $this->assertTrue(User::where('email', 'owner@example.com')->firstOrFail()->hasRole('owner'));
-        $this->assertTrue(User::where('email', 'admin@example.com')->firstOrFail()->hasRole('admin'));
-        $this->assertTrue(User::where('email', 'manager@example.com')->firstOrFail()->hasRole('manager'));
-        $this->assertTrue(User::where('email', 'staff@example.com')->firstOrFail()->hasRole('staff'));
+        $this->assertTrue(User::where('email', 'owner@assetlending.demo')->firstOrFail()->hasRole('owner'));
+        $this->assertTrue(User::where('email', 'admin@assetlending.demo')->firstOrFail()->hasRole('admin'));
+        $this->assertTrue(User::where('email', 'manager@assetlending.demo')->firstOrFail()->hasRole('manager'));
+        $this->assertTrue(User::where('email', 'staff@assetlending.demo')->firstOrFail()->hasRole('staff'));
     }
 }

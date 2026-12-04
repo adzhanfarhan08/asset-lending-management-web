@@ -23,14 +23,14 @@ class DashboardTest extends TestCase
     {
         $this->seed(RolePermissionSeeder::class);
 
-        $user = User::where('email', 'manager@example.com')->firstOrFail();
+        $user = User::where('email', 'manager@assetlending.demo')->firstOrFail();
 
         $response = $this->actingAs($user)->get('/dashboard');
 
         $response->assertStatus(200);
         $response->assertInertia(fn (Assert $page) => $page
             ->component('Dashboard', false)
-            ->where('auth.user.email', 'manager@example.com')
+            ->where('auth.user.email', 'manager@assetlending.demo')
             ->where('auth.user.roles.0', 'manager')
             ->has('summary', fn (Assert $summary) => $summary
                 ->where('totalAssets', 0)
