@@ -1,58 +1,88 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Asset Lending Management
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi web manajemen inventaris dan peminjaman aset perusahaan berbasis Laravel 13, Inertia.js 3, Vue 3.5, dan Tailwind CSS 4.
 
-## About Laravel
+## Fitur Utama
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- **Antarmuka ShadCN Zinc**: Dukungan tema Light Mode dan Dark Mode yang konsisten di seluruh halaman.
+- **Manajemen Aset Multi-Unit**: Pelacakan total unit, unit tersedia, dan unit rusak dilengkapi fitur sorting serta filtering.
+- **Peminjaman Otomatis dan Persetujuan**: Peminjaman oleh atasan langsung berstatus aktif, sedangkan pengajuan oleh `staff` masuk antrean persetujuan.
+- **Pengembalian Parsial dan Cek Kondisi**: Mendukung pengembalian sebagian unit dengan verifikasi kondisi wajib (`good`, `fair`, atau `damaged`).
+- **Perpanjangan Jatuh Tempo**: Pengajuan perubahan tanggal jatuh tempo (`requested_due_at`) dengan pelacakan status persetujuan (`extension_status`).
+- **Laporan dan Ekspor CSV**: Rekapitulasi data peminjaman dan aset beserta ekspor CSV yang dilindungi dari CSV Formula Injection.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Alur Bisnis Peminjaman
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```mermaid
+flowchart TB
+    A["Pengguna Login"] --> B["Pilih Aset dan<br/>Jumlah Unit"]
+    B --> C{"Role<br/>Staff?"}
+    C -->|Ya| D["Status Pending<br/>Menunggu Atasan"]
+    C -->|Tidak| E["Atasan Isi<br/>due_at Wajib"]
+    D --> F{"Persetujuan<br/>Atasan"}
+    F -->|Tolak| G["Peminjaman<br/>Ditolak"]
+    F -->|Setuju| E
+    E --> H["Stok Dikunci dan<br/>Status Active"]
+    H --> I{"Ajukan<br/>Perpanjangan?"}
+    I -->|Ya| J["Proses<br/>extension_status"]
+    J --> K["Pengembalian<br/>Parsial/Penuh"]
+    I -->|Tidak| K
+    K --> L["Cek Kondisi:<br/>good, fair, damaged"]
+    L --> M["Update Stok dan<br/>Riwayat Laporan"]
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+## Matriks RBAC
 
-## Contributing
+| Role | Akses Utama |
+| :--- | :--- |
+| `owner` | Akses penuh seluruh 8 permission (aset, peminjaman, persetujuan, pengembalian, user, laporan, pengaturan) |
+| `admin` | Akses penuh seluruh 8 permission (aset, peminjaman, persetujuan, pengembalian, user, laporan, pengaturan) |
+| `manager` | 6 permission (`assets.view`, `assets.manage`, `loans.request`, `loans.approve`, `loans.return`, `reports.view`) |
+| `staff` | 2 permission (`assets.view`, `loans.request`) |
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Akun Demo
 
-## Code of Conduct
+Gunakan akun berikut setelah menjalankan seeder (`RolePermissionSeeder`).
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| Owner | `owner@assetlending.demo` | Sesuai `DEMO_USER_PASSWORD` (lihat keterangan pengumpulan) |
+| Admin | `admin@assetlending.demo` | Sesuai `DEMO_USER_PASSWORD` (lihat keterangan pengumpulan) |
+| Manager | `manager@assetlending.demo` | Sesuai `DEMO_USER_PASSWORD` (lihat keterangan pengumpulan) |
+| Staff | `staff@assetlending.demo` | Sesuai `DEMO_USER_PASSWORD` (lihat keterangan pengumpulan) |
 
-## Security Vulnerabilities
+## Instalasi dan Pengembangan via Host (`Makefile`)
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Pastikan PHP 8.3+, Composer, Node.js, dan database PostgreSQL 16 (atau konfigurasi `.env` lokal) sudah tersedia pada host.
 
-## License
+1. Setup awal projek (install dependensi PHP/Node, salin `.env`, generate app key, migrasi, dan seed):
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+make setup
+```
+
+2. Jalankan server pengembangan lokal:
+
+```bash
+make dev
+```
+
+3. Perintah utilitas harian:
+
+| Perintah | Deskripsi |
+| :--- | :--- |
+| `make build` | Build aset frontend untuk production |
+| `make fresh` | Reset database dan jalankan ulang migrasi beserta seeder |
+| `make test` | Jalankan test suite PHPUnit (menggunakan SQLite `:memory:`) |
+| `make lint` | Format kode PHP menggunakan Laravel Pint |
+| `make lint-check` | Cek formatting kode PHP tanpa mengubah file |
+
+## Persiapan Deploy Demo di VPS
+
+Pastikan variabel environment berikut telah dikonfigurasi pada file `.env` server sebelum menjalankan deployment:
+
+- `APP_ENV=production` — Mengaktifkan mode produksi Laravel.
+- `APP_DEBUG=false` — Menonaktifkan tampilan detail error untuk keamanan.
+- `APP_URL` — Diisi dengan domain atau URL HTTPS publik aplikasi demo.
+- `SESSION_SECURE_COOKIE=true` — Memastikan cookie sesi hanya dikirim melalui HTTPS.
+- `DEMO_USER_PASSWORD` — Password awal untuk seluruh akun demo saat seeding dijalankan.
