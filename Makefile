@@ -63,12 +63,7 @@ clear: ## Bersihkan seluruh cache aplikasi Laravel
 	php artisan optimize:clear
 
 deploy: ## Deploy image-based (Opsi A, zero source code di VPS) dari branch main
-	@[ "$$(git rev-parse --abbrev-ref HEAD)" = "$(DEPLOY_BRANCH)" ] || { echo "Error: current branch is $$(git rev-parse --abbrev-ref HEAD), expected $(DEPLOY_BRANCH)" >&2; exit 1; }
-	docker compose build
-	docker save $(DEPLOY_IMAGE) | gzip | ssh -o BatchMode=yes -o ConnectTimeout=10 -p $(DEPLOY_PORT) $(DEPLOY_USER)@$(DEPLOY_HOST) 'gunzip | docker load'
-	ssh -o BatchMode=yes -o ConnectTimeout=10 -p $(DEPLOY_PORT) $(DEPLOY_USER)@$(DEPLOY_HOST) 'mkdir -p "$(DEPLOY_DIR)" && find "$(DEPLOY_DIR)" -mindepth 1 -maxdepth 1 ! -name ".env" -exec rm -rf {} +'
-	scp -o BatchMode=yes -o ConnectTimeout=10 -P $(DEPLOY_PORT) docker-compose.prod.yml .env.example docker/nginx/gateway-assetlending.conf scripts/server-deploy.sh $(DEPLOY_USER)@$(DEPLOY_HOST):$(DEPLOY_DIR)/
-	ssh -o BatchMode=yes -o ConnectTimeout=10 -p $(DEPLOY_PORT) $(DEPLOY_USER)@$(DEPLOY_HOST) 'cd "$(DEPLOY_DIR)" && bash server-deploy.sh'
+	DEPLOY_HOST="$(DEPLOY_HOST)" DEPLOY_USER="$(DEPLOY_USER)" DEPLOY_PORT="$(DEPLOY_PORT)" DEPLOY_DIR="$(DEPLOY_DIR)" DEPLOY_BRANCH="$(DEPLOY_BRANCH)" DEPLOY_IMAGE="$(DEPLOY_IMAGE)" bash scripts/local-deploy.sh
 
 server-deploy: ## Eksekusi build, env, migrasi, seed awal, dan reload Nginx di VPS
 	bash scripts/server-deploy.sh
