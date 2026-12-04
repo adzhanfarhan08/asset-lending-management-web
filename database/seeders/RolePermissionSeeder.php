@@ -34,19 +34,12 @@ class RolePermissionSeeder extends Seeder
         $owner->syncPermissions($permissions);
 
         $admin = Role::firstOrCreate(['name' => 'admin']);
-        $admin->syncPermissions([
-            'assets.view',
-            'assets.manage',
-            'loans.request',
-            'loans.approve',
-            'loans.return',
-            'users.manage',
-            'reports.view',
-        ]);
+        $admin->syncPermissions($permissions);
 
         $manager = Role::firstOrCreate(['name' => 'manager']);
         $manager->syncPermissions([
             'assets.view',
+            'assets.manage',
             'loans.request',
             'loans.approve',
             'loans.return',
@@ -62,32 +55,34 @@ class RolePermissionSeeder extends Seeder
         $users = [
             [
                 'name' => 'Owner User',
-                'email' => 'owner@example.com',
+                'email' => 'owner@assetlending.demo',
                 'role' => 'owner',
             ],
             [
                 'name' => 'Admin User',
-                'email' => 'admin@example.com',
+                'email' => 'admin@assetlending.demo',
                 'role' => 'admin',
             ],
             [
                 'name' => 'Manager User',
-                'email' => 'manager@example.com',
+                'email' => 'manager@assetlending.demo',
                 'role' => 'manager',
             ],
             [
                 'name' => 'Staff User',
-                'email' => 'staff@example.com',
+                'email' => 'staff@assetlending.demo',
                 'role' => 'staff',
             ],
         ];
 
+        $demoPassword = (string) env('DEMO_USER_PASSWORD', '8%#9*&1g@#KmI^8!3%y4');
+
         foreach ($users as $userData) {
-            $user = User::firstOrCreate(
+            $user = User::updateOrCreate(
                 ['email' => $userData['email']],
                 [
                     'name' => $userData['name'],
-                    'password' => Hash::make('password'),
+                    'password' => Hash::make($demoPassword),
                     'email_verified_at' => now(),
                 ]
             );
