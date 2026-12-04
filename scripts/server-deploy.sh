@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ -f "$SCRIPT_DIR/docker-compose.prod.yml" ]; then
+    cd "$SCRIPT_DIR"
+else
+    cd "$SCRIPT_DIR/.."
+fi
 
 # Langkah 1: .env idempotent tanpa mencetak secret
 [ -f .env ] || cp .env.example .env
@@ -84,21 +89,24 @@ p.write_text(txt)
 # Langkah 2: Database asset_lending idempotent
 docker exec -e PG_USER="$PG_USER" db-postgres sh -c 'psql -U "$PG_USER" -d postgres -tc "SELECT 1 FROM pg_database WHERE datname = '\''asset_lending'\''" | grep -q 1 || psql -U "$PG_USER" -d postgres -c "CREATE DATABASE asset_lending;"'
 
-# Langkah 3: Docker build & up
-docker compose build
-docker compose up -d --remove-orphans
+# Langkah 3: Docker up (image-based, tanpa build di VPS)
+docker compose -f docker-compose.prod.yml up -d --remove-orphans
 
 # Langkah 4: Migrasi & Conditional Seed
-docker compose exec -T app php artisan migrate --force
-USER_COUNT=$(docker compose exec -T app php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo App\Models\User::count();' | tr -d '[:space:]')
+docker compose -f docker-compose.prod.yml exec -T app php artisan migrate --force
+USER_COUNT=$(docker compose -f docker-compose.prod.yml exec -T app php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo App\Models\User::count();' | tr -d '[:space:]')
 if [ "$USER_COUNT" = "0" ]; then
-    docker compose exec -T app php artisan db:seed --force
+    docker compose -f docker-compose.prod.yml exec -T app php artisan db:seed --force
 fi
 
 # Langkah 5: Optimize
-docker compose exec -T app php artisan optimize
+docker compose -f docker-compose.prod.yml exec -T app php artisan optimize
 
 # Langkah 6: Nginx Gateway
-cp docker/nginx/gateway-assetlending.conf /opt/production/nginx-gateway/conf.d/assetlending.conf
+if [ -f gateway-assetlending.conf ]; then
+    cp gateway-assetlending.conf /opt/production/nginx-gateway/conf.d/assetlending.conf
+else
+    cp docker/nginx/gateway-assetlending.conf /opt/production/nginx-gateway/conf.d/assetlending.conf
+fi
 docker exec nginx-gateway nginx -t
 docker exec nginx-gateway nginx -s reload
