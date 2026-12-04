@@ -62,27 +62,10 @@ clear: ## Bersihkan seluruh cache aplikasi Laravel
 	php artisan optimize:clear
 
 deploy: ## Deploy one-command dari branch main ke VPS (idempotent)
-	ssh -o BatchMode=yes -o ConnectTimeout=10 -p $(DEPLOY_PORT) $(DEPLOY_USER)@$(DEPLOY_HOST) 'if [ ! -d "$(DEPLOY_DIR)/.git" ]; then git clone -b $(DEPLOY_BRANCH) "$(DEPLOY_REPO)" "$(DEPLOY_DIR)"; else cd "$(DEPLOY_DIR)" && git fetch origin && git checkout $(DEPLOY_BRANCH) && git pull --ff-only origin $(DEPLOY_BRANCH); fi && cd "$(DEPLOY_DIR)" && make server-deploy'
+	ssh -o BatchMode=yes -o ConnectTimeout=10 -p $(DEPLOY_PORT) $(DEPLOY_USER)@$(DEPLOY_HOST) 'if [ ! -d "$(DEPLOY_DIR)/.git" ]; then git clone -b $(DEPLOY_BRANCH) "$(DEPLOY_REPO)" "$(DEPLOY_DIR)"; else cd "$(DEPLOY_DIR)" && git fetch origin && git checkout $(DEPLOY_BRANCH) && git pull --ff-only origin $(DEPLOY_BRANCH); fi && cd "$(DEPLOY_DIR)" && bash scripts/server-deploy.sh'
 
 server-deploy: ## Eksekusi build, env, migrasi, seed awal, dan reload Nginx di VPS
-	@if [ ! -f .env ]; then \
-		cp .env.example .env; \
-		python3 -c 'import subprocess, re, pathlib; pg_env = subprocess.check_output(["docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", "db-postgres"], text=True); rd_env = subprocess.check_output(["docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", "db-redis"], text=True); get = lambda s, k: next((l.split("=", 1)[1] for l in s.splitlines() if l.startswith(k + "=")), ""); pg_user = get(pg_env, "POSTGRES_USER") or "admin"; pg_pass = get(pg_env, "POSTGRES_PASSWORD"); rd_pass = get(rd_env, "REDIS_PASSWORD") or "null"; p = pathlib.Path(".env"); txt = p.read_text(); txt = re.sub(r"^DB_USERNAME=.*", f"DB_USERNAME={pg_user}", txt, flags=re.M); txt = re.sub(r"^DB_PASSWORD=.*", f"DB_PASSWORD={pg_pass}", txt, flags=re.M); txt = re.sub(r"^REDIS_PASSWORD=.*", f"REDIS_PASSWORD={rd_pass}", txt, flags=re.M); p.write_text(txt)'; \
-	fi
-	@PG_USER=$$(grep '^DB_USERNAME=' .env | cut -d= -f2-); \
-	docker exec db-postgres sh -c "psql -U \"$$PG_USER\" -d postgres -tc \"SELECT 1 FROM pg_database WHERE datname = 'asset_lending'\" | grep -q 1 || psql -U \"$$PG_USER\" -d postgres -c \"CREATE DATABASE asset_lending;\""
-	docker compose build && docker compose up -d --remove-orphans
-	@if grep -q '^APP_KEY=$$' .env; then \
-		docker compose exec -T app php artisan key:generate --force; \
-	fi
-	docker compose exec -T app php artisan migrate --force
-	@if [ "$$(docker compose exec -T app php artisan tinker --execute='echo \App\Models\User::count();' | tr -d '[:space:]')" = "0" ]; then \
-		docker compose exec -T app php artisan db:seed --force; \
-	fi
-	docker compose exec -T app php artisan optimize
-	cp docker/nginx/gateway-assetlending.conf /opt/production/nginx-gateway/conf.d/assetlending.conf
-	docker exec nginx-gateway nginx -t
-	docker exec nginx-gateway nginx -s reload
+	bash scripts/server-deploy.sh
 
 docker-down: ## Hentikan container Docker
 	docker compose down
