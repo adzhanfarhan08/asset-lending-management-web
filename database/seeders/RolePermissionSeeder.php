@@ -75,7 +75,7 @@ class RolePermissionSeeder extends Seeder
             ],
         ];
 
-        $demoPassword = (string) env('DEMO_USER_PASSWORD', '8%#9*&1g@#KmI^8!3%y4');
+        $demoPassword = (string) (env('DEMO_USER_PASSWORD') ?: '8%#9*&1g@#KmI^8!3%y4');
 
         foreach ($users as $userData) {
             $user = User::updateOrCreate(

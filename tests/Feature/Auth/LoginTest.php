@@ -26,7 +26,7 @@ class LoginTest extends TestCase
 
         $response = $this->post('/login', [
             'email' => $user->email,
-            'password' => (string) env('DEMO_USER_PASSWORD', '8%#9*&1g@#KmI^8!3%y4'),
+            'password' => (string) (env('DEMO_USER_PASSWORD') ?: '8%#9*&1g@#KmI^8!3%y4'),
         ]);
 
         $this->assertAuthenticatedAs($user);
