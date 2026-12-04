@@ -3,52 +3,83 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-upsert_env() {
-    local key="$1"
-    local val="$2"
-    ENV_KEY="$key" ENV_VAL="$val" python3 -c '
-import os, pathlib, re
-key = os.environ["ENV_KEY"]
-val = os.environ["ENV_VAL"]
+# Langkah 1: .env idempotent tanpa mencetak secret
+[ -f .env ] || cp .env.example .env
+
+PG_USER=$(docker exec db-postgres sh -c 'printf "%s" "${POSTGRES_USER:-postgres}"')
+PG_PASS=$(docker exec db-postgres sh -c 'printf "%s" "${POSTGRES_PASSWORD:-}"')
+RD_PASS=$(docker exec db-redis sh -c 'printf "%s" "${REDIS_PASSWORD:-}"' 2>/dev/null || true)
+
+if [ -z "$RD_PASS" ]; then
+    RD_PASS=$(docker exec db-redis sh -c '
+        for f in /usr/local/etc/redis/redis.conf /etc/redis/redis.conf /data/redis.conf; do
+            if [ -f "$f" ]; then
+                val=$(awk "/^[[:space:]]*requirepass[[:space:]]+/ {print \$2; exit}" "$f" | tr -d "\"'\''\r")
+                if [ -n "$val" ]; then
+                    printf "%s" "$val"
+                    exit 0
+                fi
+            fi
+        done
+    ' 2>/dev/null || true)
+fi
+
+if [ -n "$RD_PASS" ] && docker exec -e REDISCLI_AUTH="$RD_PASS" db-redis redis-cli ping 2>/dev/null | grep -q PONG; then
+    REDIS_OK=1
+elif docker exec db-redis redis-cli ping 2>/dev/null | grep -q PONG; then
+    REDIS_OK=1
+    RD_PASS=""
+else
+    REDIS_OK=0
+fi
+
+PG_USER="$PG_USER" PG_PASS="$PG_PASS" RD_PASS="$RD_PASS" REDIS_OK="$REDIS_OK" python3 -c '
+import base64
+import os
+import pathlib
+import re
+import secrets
+
 p = pathlib.Path(".env")
 txt = p.read_text()
-pattern = re.compile(rf"^{re.escape(key)}=.*$", re.MULTILINE)
-line = f"{key}={val}"
-if pattern.search(txt):
-    txt = pattern.sub(lambda _: line, txt, count=1)
+
+def upsert(content: str, key: str, val: str) -> str:
+    pattern = re.compile(rf"^{re.escape(key)}=.*$", re.MULTILINE)
+    line = f"{key}={val}"
+    if pattern.search(content):
+        return pattern.sub(lambda _: line, content, count=1)
+    if content and not content.endswith("\n"):
+        content += "\n"
+    return content + line + "\n"
+
+pg_user = os.environ["PG_USER"]
+pg_pass = os.environ["PG_PASS"]
+rd_pass = os.environ["RD_PASS"]
+redis_ok = os.environ["REDIS_OK"]
+
+txt = upsert(txt, "DB_USERNAME", pg_user)
+if pg_pass:
+    txt = upsert(txt, "DB_PASSWORD", pg_pass)
+
+if redis_ok == "1":
+    txt = upsert(txt, "CACHE_STORE", "redis")
+    txt = upsert(txt, "SESSION_DRIVER", "redis")
+    txt = upsert(txt, "REDIS_PASSWORD", rd_pass if rd_pass else "null")
 else:
-    if txt and not txt.endswith("\n"):
-        txt += "\n"
-    txt += line + "\n"
+    m_rd = re.search(r"^REDIS_PASSWORD=(.*)$", txt, re.MULTILINE)
+    cur_rd = m_rd.group(1).strip().strip("\"\x27") if m_rd else ""
+    if cur_rd in ("", "null"):
+        txt = upsert(txt, "CACHE_STORE", "database")
+        txt = upsert(txt, "SESSION_DRIVER", "database")
+
+m_key = re.search(r"^APP_KEY=(.*)$", txt, re.MULTILINE)
+cur_key = m_key.group(1).strip() if m_key else ""
+if not cur_key:
+    app_key = "base64:" + base64.b64encode(secrets.token_bytes(32)).decode()
+    txt = upsert(txt, "APP_KEY", app_key)
+
 p.write_text(txt)
 '
-}
-
-# Langkah 1: .env idempotent tanpa mencetak secret
-if [ ! -f .env ]; then
-    cp .env.example .env
-fi
-
-PG_USER=$(docker exec db-postgres printenv POSTGRES_USER || echo admin)
-PG_PASS=$(docker exec db-postgres printenv POSTGRES_PASSWORD || true)
-RD_PASS=$(docker exec db-redis printenv REDIS_PASSWORD 2>/dev/null || true)
-
-upsert_env "DB_USERNAME" "$PG_USER"
-if [ -n "$PG_PASS" ]; then
-    upsert_env "DB_PASSWORD" "$PG_PASS"
-fi
-if [ -n "$RD_PASS" ]; then
-    upsert_env "REDIS_PASSWORD" "$RD_PASS"
-fi
-
-if grep -qE '^APP_KEY=$' .env || ! grep -qE '^APP_KEY=' .env; then
-    if command -v openssl >/dev/null 2>&1; then
-        APP_KEY_VAL="base64:$(openssl rand -base64 32)"
-    else
-        APP_KEY_VAL="base64:$(python3 -c 'import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())')"
-    fi
-    upsert_env "APP_KEY" "$APP_KEY_VAL"
-fi
 
 # Langkah 2: Database asset_lending idempotent
 docker exec -e PG_USER="$PG_USER" db-postgres sh -c 'psql -U "$PG_USER" -d postgres -tc "SELECT 1 FROM pg_database WHERE datname = '\''asset_lending'\''" | grep -q 1 || psql -U "$PG_USER" -d postgres -c "CREATE DATABASE asset_lending;"'
