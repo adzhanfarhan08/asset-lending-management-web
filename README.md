@@ -33,31 +33,71 @@ flowchart TB
 
 ## Alur Pergerakan Data (Penjelasan Non-Teknis)
 
+Bagian ini menjelaskan bagaimana data bergerak sejak pengguna menekan tombol di layar hingga tersimpan permanen, menggunakan perumpamaan loket peminjaman kantor agar mudah dipahami tanpa latar belakang teknis.
+
+### 1. Analogi Sederhana (Loket Peminjaman Kantor)
+
+Bayangkan aplikasi ini seperti **loket peminjaman inventaris kantor**. Saat seorang karyawan ingin meminjam barang, ia tidak langsung masuk ke gudang, melainkan melewati formulir, kurir dokumen, petugas pemeriksa, kepala bagian, hingga pencatatan di buku arsip.
+
+| Bagian Aplikasi | Peran dalam Analogi Loket Kantor | Tugas Utama |
+| :--- | :--- | :--- |
+| Tampilan Depan (`Frontend`) | Formulir & layar aplikasi yang dilihat pengguna | Menyediakan kotak isian, tombol kirim, dan menampilkan status terbaru. |
+| Jalur Pengiriman Aman | Kurir terenkripsi (HTTPS + tanda sesi login) | Mengantar data formulir secara tertutup agar tidak disadap dan memastikan pengirim benar-benar sudah login. |
+| Pemeriksa Izin & Kelengkapan | Petugas loket yang mengecek jabatan dan kelengkapan kolom | Memastikan peminta punya hak akses dan semua kolom diisi dengan format yang wajar serta aman. |
+| Pengelola Aturan (`Backend`) | Kepala bagian yang mengecek stok dan mencegah rebutan data | Menjalankan aturan peminjaman, mengunci stok sesaat agar dua orang tidak mengambil barang terakhir secara bersamaan. |
+| Gudang Data (`Database`) | Buku arsip permanen (PostgreSQL) | Menyimpan catatan resmi daftar aset, jumlah stok, dan seluruh riwayat transaksi secara permanen. |
+
+### 2. Diagram Alur Detail
+
 ```mermaid
 flowchart TB
-    A["1. Pengguna Mengisi<br/>Formulir di Browser"] --> B["2. Data Dikirim<br/>Aman ke Server"]
-    B --> C["3. Cek Hak Akses<br/>dan Validasi Input"]
-    C -->|"Tidak Valid"| D["Kirim Pesan Error<br/>ke Layar Pengguna"]
-    C -->|"Valid"| E["4. Proses Aturan<br/>dan Kunci Stok"]
-    E --> F["Simpan Permanen<br/>ke Database"]
-    F --> G["5. Kirim Konfirmasi<br/>dan Data Terbaru"]
-    G --> H["Tampilan Layar<br/>Diperbarui Otomatis"]
+    A["1. Isi Formulir<br/>di Browser"] --> B["2. Kirim via Jalur<br/>Aman Terenkripsi"]
+    B --> C{"3. Cek Jabatan<br/>(RBAC)"}
+    C -->|Ditolak| D["Tampilkan Pesan<br/>Akses Ditolak"]
+    C -->|Diizinkan| E{"4. Cek Kelengkapan<br/>& Karakter Aman"}
+    E -->|Tidak Valid| F["Tampilkan Pesan<br/>Perbaikan Isian"]
+    E -->|Valid| G["5. Kunci Sementara<br/>Stok Aset"]
+    G --> H["6. Simpan Transaksi<br/>& Update Database"]
+    H --> I["7. Perbarui Layar<br/>& Pop-up Notifikasi"]
 ```
 
-1. **Pengisian Formulir di Layar (Tampilan Depan / Frontend)**
-   Pengguna membuka halaman aplikasi di browser dan mengisi formulir, misalnya memilih aset "Laptop Kerja" sebanyak 1 unit untuk dipinjam atau mengisi data aset baru. Sebelum dikirim, tampilan layar membantu memastikan kolom wajib sudah terisi.
+### 3. Penjelasan 7 Tahap Detail
 
-2. **Pengiriman Data Secara Aman**
-   Saat tombol kirim ditekan, data formulir dikirim menuju server menggunakan jalur terenkripsi serta dilengkapi tanda pengenal sesi login yang sah. Hal ini memastikan data tidak disadap dan hanya berasal dari pengguna yang sedang aktif.
+1. **Mengisi Formulir di Browser**
+   Pengguna membuka aplikasi lewat browser lalu mengisi formulir, misalnya memilih barang yang ingin dipinjam, jumlah unit, dan catatan keperluan. Layar aplikasi membantu memastikan kolom wajib sudah terisi sebelum tombol kirim dapat ditekan.
 
-3. **Pengecekan Hak Akses dan Kelengkapan Data**
-   Server memverifikasi hak akses pengguna (misalnya hanya `owner`, `admin`, atau `manager` yang boleh menambah aset) serta memeriksa kewajaran format isian seperti tanggal dan teks. Jika ada data yang kurang tepat, server menolak proses dan menampilkan pesan perbaikan di layar.
+2. **Mengirim Data Lewat Jalur Aman**
+   Begitu tombol kirim ditekan, data dibungkus menggunakan jalur terenkripsi (HTTPS) bersama tanda pengenal sesi login pengguna. Cara ini mencegah pihak luar mengintip data di tengah jalan dan memastikan permintaan datang dari akun yang sah.
 
-4. **Pemrosesan Aturan dan Penyimpanan ke Database**
-   Server menjalankan aturan bisnis secara berurutan, termasuk mengunci sementara stok aset agar tidak terjadi rebutan data jika ada dua pengguna yang meminjam bersamaan. Pada pengajuan peminjaman `staff`, data dicatat dengan status menunggu persetujuan atasan; sedangkan saat disetujui atau saat penambahan aset baru, jumlah stok langsung diperbarui dan disimpan permanen ke database.
+3. **Memeriksa Jabatan dan Hak Akses (RBAC)**
+   Server memeriksa jabatan pengguna yang sedang login. Sebagai contoh, `staff` hanya boleh mengajukan peminjaman, sedangkan persetujuan peminjaman atau penambahan aset baru hanya boleh dilakukan oleh `manager`, `admin`, atau `owner`.
 
-5. **Konfirmasi dan Pembaruan Tampilan**
-   Setelah penyimpanan berhasil, server mengirim notifikasi sukses beserta data terbaru kembali ke browser tanpa memuat ulang seluruh halaman. Layar pengguna langsung menampilkan status peminjaman atau jumlah stok aset yang sudah diperbarui.
+4. **Memeriksa Kelengkapan dan Karakter Aman**
+   Server mengecek kembali apakah semua data sudah lengkap, format tanggal benar, dan tidak mengandung karakter berbahaya atau pola perintah tersembunyi. Jika ada isian yang keliru, proses dihentikan dan pengguna diminta memperbaiki isiannya.
+
+5. **Mengunci Sementara Stok Aset**
+   Sebelum mengubah jumlah barang, sistem mengunci sementara catatan aset tersebut selama sepersekian detik. Tujuannya agar jika dua orang mengajukan peminjaman untuk barang terakhir pada waktu yang sama persis, sistem memprosesnya satu per satu tanpa bentrok.
+
+6. **Menyimpan Transaksi dan Memperbarui Database**
+   Setelah aturan terpenuhi, sistem mencatat transaksi ke dalam buku arsip permanen (PostgreSQL). Jika peminjaman disetujui, stok tersedia langsung dikurangi; jika masih menunggu persetujuan atasan, stok belum berubah dan pengajuan dicatat berstatus menunggu.
+
+7. **Memperbarui Tampilan dan Pop-up Notifikasi**
+   Server mengirim konfirmasi berhasil beserta data terbaru kembali ke browser tanpa perlu memuat ulang seluruh halaman. Pengguna langsung melihat pop-up notifikasi sukses dan angka stok atau status terbaru di layar.
+
+### 4. Contoh Skenario Nyata (Meminjam 1 Unit MacBook Pro `AST-001`)
+
+Misalkan kantor memiliki **3 unit** MacBook Pro berkode `AST-001` yang seluruhnya tersedia (`3/3`). Berikut perjalanan datanya dari awal hingga barang dikembalikan:
+
+1. **Tahap Pengajuan oleh `staff`**
+   Seorang `staff` mengisi formulir untuk meminjam 1 unit `AST-001`. Setelah melewati pemeriksaan izin dan kelengkapan, transaksi disimpan dengan status **`Menunggu`** dan stok tersedia di database tetap **`3/3`** karena belum disetujui atasan.
+
+2. **Tahap Persetujuan oleh `manager`**
+   `manager` membuka menu Persetujuan, meninjau pengajuan `staff`, lalu wajib mengisi **Tanggal Jatuh Tempo** sebelum menekan setuju. Sistem mengunci sementara catatan `AST-001`, mengubah status peminjaman menjadi **`Disetujui`**, dan menurunkan stok tersedia menjadi **`2/3`**.
+
+3. **Tahap Pengembalian dan Pengecekan Kondisi**
+   Saat barang dikembalikan, atasan (`manager`, `admin`, atau `owner`) memeriksa kondisi fisik laptop dan memilih salah satu hasil:
+   - Jika kondisi **`Baik`** (atau **`Layak`**): sistem mencatat pengembalian selesai dan mengembalikan stok tersedia menjadi **`3/3`**.
+   - Jika kondisi **`Rusak`**: sistem menandai unit tersebut sebagai **unit rusak**, sehingga stok tersedia tetap **`2/3`** dan tidak dapat dipinjamkan sampai diperbaiki.
 
 ## Matriks RBAC
 
