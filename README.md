@@ -31,6 +31,34 @@ flowchart TB
     L --> M["Update Stok dan<br/>Riwayat Laporan"]
 ```
 
+## Alur Pergerakan Data (Penjelasan Non-Teknis)
+
+```mermaid
+flowchart TB
+    A["1. Pengguna Mengisi<br/>Formulir di Browser"] --> B["2. Data Dikirim<br/>Aman ke Server"]
+    B --> C["3. Cek Hak Akses<br/>dan Validasi Input"]
+    C -->|"Tidak Valid"| D["Kirim Pesan Error<br/>ke Layar Pengguna"]
+    C -->|"Valid"| E["4. Proses Aturan<br/>dan Kunci Stok"]
+    E --> F["Simpan Permanen<br/>ke Database"]
+    F --> G["5. Kirim Konfirmasi<br/>dan Data Terbaru"]
+    G --> H["Tampilan Layar<br/>Diperbarui Otomatis"]
+```
+
+1. **Pengisian Formulir di Layar (Tampilan Depan / Frontend)**
+   Pengguna membuka halaman aplikasi di browser dan mengisi formulir, misalnya memilih aset "Laptop Kerja" sebanyak 1 unit untuk dipinjam atau mengisi data aset baru. Sebelum dikirim, tampilan layar membantu memastikan kolom wajib sudah terisi.
+
+2. **Pengiriman Data Secara Aman**
+   Saat tombol kirim ditekan, data formulir dikirim menuju server menggunakan jalur terenkripsi serta dilengkapi tanda pengenal sesi login yang sah. Hal ini memastikan data tidak disadap dan hanya berasal dari pengguna yang sedang aktif.
+
+3. **Pengecekan Hak Akses dan Kelengkapan Data**
+   Server memverifikasi hak akses pengguna (misalnya hanya `owner`, `admin`, atau `manager` yang boleh menambah aset) serta memeriksa kewajaran format isian seperti tanggal dan teks. Jika ada data yang kurang tepat, server menolak proses dan menampilkan pesan perbaikan di layar.
+
+4. **Pemrosesan Aturan dan Penyimpanan ke Database**
+   Server menjalankan aturan bisnis secara berurutan, termasuk mengunci sementara stok aset agar tidak terjadi rebutan data jika ada dua pengguna yang meminjam bersamaan. Pada pengajuan peminjaman `staff`, data dicatat dengan status menunggu persetujuan atasan; sedangkan saat disetujui atau saat penambahan aset baru, jumlah stok langsung diperbarui dan disimpan permanen ke database.
+
+5. **Konfirmasi dan Pembaruan Tampilan**
+   Setelah penyimpanan berhasil, server mengirim notifikasi sukses beserta data terbaru kembali ke browser tanpa memuat ulang seluruh halaman. Layar pengguna langsung menampilkan status peminjaman atau jumlah stok aset yang sudah diperbarui.
+
 ## Matriks RBAC
 
 | Role | Akses Utama |
